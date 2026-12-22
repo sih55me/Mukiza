@@ -1,74 +1,109 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<com.wiwolf.music.SweetieGround xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/volume_layout"
-    android:layout_width="match_parent"
+    android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:layout_weight="1"
-    android:layout_marginBottom="10dp"
-    android:background="?android:colorBackground"
+    android:minWidth="300dp"
     android:orientation="vertical">
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingLeft="10dp"
-        android:paddingTop="5dp"
-        android:text="@string/speed"/>
 
     <LinearLayout
         android:layout_width="match_parent"
+        android:orientation="vertical"
+        android:minWidth="300dp"
+        android:padding="5dp"
+        android:elevation="3dp"
+        android:layout_margin="5dp"
+        android:backgroundTint="?android:colorBackground"
+        android:background="@android:drawable/editbox_background"
         android:layout_height="wrap_content">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:padding="5dp"
+            android:layout_height="wrap_content">
+            <TextView
+                android:id="@+id/title"
+                android:layout_gravity="center"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textStyle="bold"
+                android:textAppearance="?android:attr/textAppearanceListItemSmall"
+                android:gravity="center_vertical"
+                android:padding="6dp"
+                android:text="Speed settings" />
+            <ImageView
+                android:id="@+id/reset"
+                android:layout_width="35dp"
+                android:layout_height="35dp"
+                android:tooltipText="Reset"
+                android:contentDescription="Reset speed settings"
+                android:padding="6dp"
+                android:background="?android:selectableItemBackgroundBorderless"
+                android:src="@drawable/reset_settings" />
 
-        <ImageButton
-            android:background="?android:colorBackground"
-            android:layout_width="50dp"
-            android:layout_height="50dp"
-            android:layout_marginLeft="10dp"
-            android:layout_marginTop="10dp"
-            android:layout_marginEnd="-3dp"
-            android:src="@drawable/speed"
-            tools:ignore="UseAppTint" />
+            <ImageView
+                android:id="@+id/close"
+                android:layout_width="35dp"
+                android:layout_height="35dp"
+                android:padding="6dp"
+                android:tooltipText="@string/close"
+                android:contentDescription="@string/close"
+                android:layout_marginLeft="5dp"
+                android:background="?android:selectableItemBackgroundBorderless"
+                android:src="@drawable/close" />
+
+        </LinearLayout>
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingLeft="10dp"
+            android:drawableStart="@drawable/speed"
+            android:drawablePadding="10dp"
+            android:paddingTop="5dp"
+            android:id="@+id/speedLabel"
+            android:text="@string/speed"/>
 
         <android.widget.SeekBar
             android:id="@+id/speed"
             android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:layout_margin="10dp"
+            android:layout_height="wrap_content"
+            android:minHeight="30dp"
             android:progress="50" />
-    </LinearLayout>
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingLeft="10dp"
-        android:paddingTop="5dp"
-        android:text="@string/pitch"/>
+        <AbsoluteLayout
+            android:id="@+id/divider"
+            android:layout_margin="5dp"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="?android:attr/listDivider" />
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content">
-
-        <ImageButton
-            android:background="?android:colorBackground"
-            android:layout_width="50dp"
-            android:layout_height="50dp"
-            android:layout_marginLeft="10dp"
-            android:layout_marginTop="10dp"
-            android:layout_marginEnd="-3dp"
-            android:src="@drawable/question_mark"
-            tools:ignore="UseAppTint" />
+        <TextView
+            android:id="@+id/pitchLabel"
+            android:drawableStart="@drawable/pitch"
+            android:drawablePadding="10dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingLeft="10dp"
+            android:paddingTop="5dp"
+            android:text="@string/pitch" />
 
         <android.widget.SeekBar
             android:id="@+id/pitch"
             android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:layout_margin="10dp"
+            android:layout_height="wrap_content"
+            android:minHeight="30dp"
             android:progress="50" />
+
     </LinearLayout>
 
 
 
 
-</LinearLayout>
+
+
+
+
+</com.wiwolf.music.SweetieGround>

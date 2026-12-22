@@ -17,6 +17,9 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.database.DatabaseUtils
 import android.graphics.BitmapFactory
+import android.graphics.PixelFormat
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.MediaMetadataRetriever
 import android.media.PlaybackParams
@@ -28,10 +31,15 @@ import android.os.IBinder
 import android.provider.MediaStore
 import android.text.SpannableStringBuilder
 import android.util.Log
+import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.AnticipateInterpolator
+import android.view.animation.AnticipateOvershootInterpolator
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.LinearInterpolator
 import android.widget.AbsListView
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -107,33 +115,20 @@ class MusicActivity : Activity() {
     private val musicConnection: ServiceConnection = object : ServiceConnection {
 
         override fun onServiceConnected(name: ComponentName, service: IBinder) {
-
             val binder = service as MuBin
-
-
-
             musicService = binder.getService
-            musicService!!
-
-
-
-            musicService!!.runningActivity = this@MusicActivity
-
-            musicService!!.mediaPlayer.setOnTimedTextListener { mp, text ->
+            musicService?.runningActivity = this@MusicActivity
+            if (items.isNotEmpty() && musicService?.songs.isNullOrEmpty()) {
+                musicService?.setList(items)
+            }
+            musicService?.mediaPlayer?.setOnTimedTextListener { mp, text ->
                 Toast.makeText(this@MusicActivity, text.text, Toast.LENGTH_SHORT).show()
             }
-            musicService!!.runningActivity = this@MusicActivity
-
-
-
             musicBound = true
-
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
-
             musicBound = false
-
         }
 
     }
@@ -177,7 +172,6 @@ class MusicActivity : Activity() {
         setContentView(R.layout.activity_music_playlist)
         actionBar?.apply{
             elevation = 0F
-            subtitle = "made by verity :3"
         }
 
 
@@ -204,12 +198,16 @@ class MusicActivity : Activity() {
 
         //requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
         listview.onItemClickListener = AdapterView.OnItemClickListener{_,a,position,_->
-            if(position!=select){
-                musicService?.setSong(position)
-                musicService?.playSong()
+            val service = musicService ?: return@OnItemClickListener
+            if (items.isNotEmpty() && service.songs.isEmpty()) {
+                service.setList(items)
+            }
+            if (position != select || !service.isPlayerReady) {
+                service.setSong(position)
+                service.playSong()
             }
             invalidateOptionsMenu()
-            musicService?.runningActivity = this
+            service.runningActivity = this
             showDialog(1)
         }
 
@@ -290,437 +288,7 @@ class MusicActivity : Activity() {
 
     override fun onCreateDialog(id: Int): Dialog? {
         if(id==1){
-            return object : Paper(this@MusicActivity) {
-
-
-                val meca = object : MediaSession.Callback() {
-                    val m get() = musicService?.mediaPlayer
-                    override fun onPlay() {
-                        m?.start()
-                    }
-
-                    override fun onPause() {
-                        m?.pause()
-                    }
-
-                    override fun onStop() {
-                        m?.stop()
-                    }
-
-                    override fun onSeekTo(pos: Long) {
-                        m?.seekTo(pos.toInt())
-                    }
-
-                    override fun onRewind() {
-                        super.onRewind()
-                    }
-
-                    override fun onFastForward() {
-                        super.onFastForward()
-                    }
-
-
-
-
-                    override fun onSkipToPrevious() {
-                        musicService?.apply{
-                            if (songPosition > 1) {
-                                songPosition -= 1
-                            }
-                            playSong()
-                        }
-                        initMTI()
-                    }
-
-                    override fun onSkipToNext() {
-                        musicService?.apply{
-                            if (songPosition < songs.size - 1) {
-                                songPosition += 1
-                            }
-                            playSong()
-                        }
-                        initMTI()
-                    }
-                }
-
-                init{
-                    musicService?.med?.setCallback(meca)
-
-                }
-                private fun showNotif(mCurrentPosition: Int, max: Int) {
-                    if(musicService==null)return
-                    val currentItem = musicService!!.currentItem
-                    val b = Notification.Builder(musicService!!, "c").apply {
-                        setSmallIcon(R.drawable.play)
-                        setContentTitle(currentItem.getAsString(MediaStore.Audio.Media.TITLE))
-                        setContentText(currentItem.getAsString(MediaStore.Audio.Media.ARTIST))
-                        setPriority(Notification.PRIORITY_LOW)
-                        setProgress(max, mCurrentPosition, false)
-                        setOngoing(true)
-                        setStyle(Notification.MediaStyle().setShowActionsInCompactView(0,1,2).setMediaSession(musicService!!.med.sessionToken))
-                        setOnlyAlertOnce(true)
-                        setCategory(Notification.CATEGORY_SERVICE)
-                    }.build()
-                    val n = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-                    n.createNotificationChannel(
-                        NotificationChannel(
-                            "c",
-                            "Music",
-                            NotificationManager.IMPORTANCE_DEFAULT
-                        )
-                    )
-                    n.notify(1, b)
-                }
-                private fun timeFormat(int:Int) = java.lang.String.format(
-                    "%02d:%02d ",
-                    TimeUnit.MILLISECONDS.toMinutes(int.toLong()),
-                    TimeUnit.MILLISECONDS.toSeconds(
-                        int.toLong()
-                    ) - TimeUnit.MINUTES.toSeconds(
-                        TimeUnit.MILLISECONDS.toMinutes(
-                            int.toLong()
-                        )
-                    )
-                )
-
-                private val seekbar get()= findViewById<SeekBar>(R.id.slider)
-                private val play get()= findViewById<ImageButton>(R.id.play)
-
-                //wait until item ready
-                fun waitUntilPlaylist(){
-                    while(
-                        (musicService?.songs?.isNullOrEmpty() == true) or
-                        (musicService?.songPosition == -1)
-                    ){}//wait
-                }
-
-                val onUpdateGUI = Thread() {
-                    while (true){
-                        val dd = this
-                        musicService?.apply {
-                            waitUntilPlaylist()
-                            try {
-                                val mCurrentPosition: Int =
-                                    mediaPlayer.currentPosition / 1000
-                                val max: Int = mediaPlayer.duration / 1000
-
-                                runOnUiThread {
-                                        seekbar?.setProgress(mCurrentPosition)
-                                        seekbar?.max = max
-                                        currentItem.getAsString(MediaStore.Audio.Media.TITLE)
-                                            ?.let { name ->
-                                                dd?.findViewById<TextView>(R.id.song)?.text =
-                                                    name
-                                            }
-                                        dd?.findViewById<TextView>(R.id.artist)
-                                            ?.setText(currentItem.getAsString(MediaStore.Audio.Media.ARTIST))
-                                        dd?.findViewById<TextView>(R.id.dur)?.text =
-                                            timeFormat(mediaPlayer.duration)
-                                        dd?.findViewById<TextView>(R.id.pos)?.text =
-                                            timeFormat(mediaPlayer.currentPosition)
-                                        if (!mediaPlayer.isPlaying) {
-
-                                            play?.setImageResource(R.drawable.play)
-                                            play?.tooltipText = getString(R.string.pause)
-
-                                        } else {
-                                            play?.setImageResource(R.drawable.pause)
-                                            play?.tooltipText = getString(R.string.play)
-                                        }
-                                    }
-
-
-                                med.setPlaybackState(getPlayBackState())
-                                med.setMetadata(
-                                    MediaMetadata.Builder()
-                                        .putLong(
-                                            MediaMetadata.METADATA_KEY_DURATION,
-                                            max.toLong() * 1000
-                                        )
-                                        .build()
-                                )
-
-                                showNotif(mCurrentPosition, max)
-                            } catch (e: Throwable) {
-                                e.printStackTrace()
-                            }
-                        }
-                    }
-                }
-
-
-
-                fun initGUI(){
-                    Thread{
-                        while(musicService==null){}//wait
-                        val mediaPlayer = musicService!!.mediaPlayer
-                        runOnUiThread {
-                            play?.setOnClickListener {
-                                if (mediaPlayer.isPlaying) {
-                                    mediaPlayer.pause()
-                                } else {
-                                    mediaPlayer.start()
-                                }
-                            }
-
-                            findViewById<View>(R.id.prev)?.setOnClickListener {
-                                meca.onSkipToPrevious()
-                            }
-                            findViewById<View>(R.id.next)?.setOnClickListener {
-                                meca.onSkipToNext()
-                            }
-
-                            seekbar?.setOnSeekBarChangeListener(object :
-                                SeekBar.OnSeekBarChangeListener {
-                                override fun onStopTrackingTouch(seekBar: SeekBar) {
-                                }
-
-                                override fun onStartTrackingTouch(seekBar: SeekBar) {
-                                }
-
-                                override fun onProgressChanged(
-                                    seekBar: SeekBar,
-                                    progress: Int,
-                                    fromUser: Boolean
-                                ) {
-                                    if (fromUser && (musicService?.songPosition != -1)) {
-                                        mediaPlayer.seekTo(progress * 1000)
-                                    }
-                                }
-                            })
-
-                        }
-                        if (musicService != null) {
-                            waitUntilPlaylist()
-                            loadAlbumArtFromMediaStore(
-                                musicService?.currentItem?.getAsLong(MediaStore.Audio.Media._ID)
-                                    ?: 0L
-                            )
-                            runOnUiThread{
-                                initMTI()
-                            }
-                        }
-                    }.start()
-                    onUpdateGUI.start()
-                }
-
-
-                private fun initMTI(){
-                    val ity = musicService?.currentItem
-                    if(ity==null){
-                        return
-                    }
-                    val mtia = ArrayAdapter(context, android.R.layout.simple_list_item_1, mutableListOf<kotlin.String>(""))
-                    mtia.addAll(ity.keySet().toMutableList())
-                    findViewById<ListView>(R.id.mti)?.let {
-                        if(it.adapter is ArrayAdapter<*>){
-                            (it.adapter as ArrayAdapter<*>).clear()
-                        }
-                        it.adapter = mtia
-                        it.onItemClickListener = AdapterView.OnItemClickListener { _, _, i, _ ->
-                            AlertDialog.Builder(context)
-                                .setTitle(mtia.getItem(i))
-                                .setMessage(ity.getAsString(mtia.getItem(i)))
-                                .setPositiveButton(android.R.string.ok, null)
-                                .show()
-                        }
-                    }
-                }
-
-
-
-                override fun show() {
-                    setOnDismissListener {
-                        removeDialog(id)
-                    }
-                    setContentView(R.layout.now_playing)
-                    super.show()
-                    initGUI()
-                    actionBar?.setDisplayShowCustomEnabled(true)
-                    actionBar?.setDisplayShowTitleEnabled(false)
-                    actionBar?.setCustomView(R.layout.music_title)
-                    actionBar?.setDisplayHomeAsUpEnabled(true)
-                    actionBar?.elevation=0F
-                    val infoT = layoutInflater.inflate(R.layout.info_mtdt,null)
-                    val infoPopup = PopupWindow(
-                        infoT,
-                        WindowManager.LayoutParams.WRAP_CONTENT,
-                        WindowManager.LayoutParams.WRAP_CONTENT,
-                        true
-                    )
-                    val m = Markwon.builder(context)
-                        .usePlugin(CorePlugin.create())
-                        .usePlugin(StrikethroughPlugin.create())
-                        .build()
-                    infoPopup.isFocusable = true
-                    infoPopup.isTouchModal = false
-                    infoT.findViewById<View>(R.id.more)?.setOnClickListener {
-                        infoPopup.dismiss()
-                        findViewById<ViewAnimator>(R.id.root)?.displayedChild = 1
-                    }
-                    infoT.findViewById<View>(R.id.close)?.setOnClickListener {
-                        infoPopup.dismiss()
-                    }
-                    actionBar?.customView?.setOnClickListener {
-                        if(!infoPopup.isShowing){
-                            val msg = SpannableStringBuilder("")
-                            infoT.findViewById<TextView>(R.id.title)?.setText(musicService?.currentItem?.getAsString("title"))
-                            msg.append("- Album: ${musicService?.currentItem?.getAsString("album")}\n")
-                            msg.append("- Artist: ${musicService?.currentItem?.getAsString("artist")}\n")
-                            msg.append("- Author: ${musicService?.currentItem?.getAsString("author")}\n")
-                            msg.append("- Where?: ${musicService?.currentItem?.getAsString("_data")}\n")
-                            m.setMarkdown(infoT.findViewById<TextView>(R.id.info), msg.toString())
-                            infoPopup.showAsDropDown(it)
-                        }else{
-                            infoPopup.dismiss()
-                        }
-                    }
-                }
-
-
-
-                override fun onAttachedToWindow() {
-
-                    super.onAttachedToWindow()
-
-                }
-
-
-                //for change pitch
-                fun cP(r:Float){
-                    val f = musicService?.mediaPlayer?.playbackParams ?: PlaybackParams()
-                    f?.pitch = r
-                    musicService?.mediaPlayer?.playbackParams = f
-                }
-
-                //for change speed
-                fun cs(r:Float){
-                    val f = musicService?.mediaPlayer?.playbackParams ?: PlaybackParams()
-                    f?.speed = r
-                    musicService?.mediaPlayer?.playbackParams = f
-                }
-
-                private fun loadAlbumArtFromMediaStore(id: Long) {
-                    // Generate the standard content URI for the specific album ID
-                    Thread{
-
-
-                        val imgcov = findViewById<ImageView>(R.id.coverSong)
-                        try {
-                            val rt = MediaMetadataRetriever()
-                            val u = ContentUris.withAppendedId(
-                                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                                id
-                            )
-                            val artbita = rt.embeddedPicture
-
-                            val artwork = BitmapFactory.decodeByteArray(artbita,0,artbita?.size?:0)
-
-
-                            imgcov?.post{
-                                imgcov?.setImageBitmap(artwork)
-                            }
-                        } catch (e: Exception) {
-                            e.printStackTrace()
-                            imgcov?.post{
-                                imgcov?.setImageResource(R.drawable.ic_launcher_foreground)
-                            }
-                        }
-                    }.start()
-                }
-
-                override fun onCreateOptionsMenu(menu: Menu): Boolean {
-                    val sped = menu.addSubMenu(R.string.speed).setIcon(R.drawable.speed)
-                    sped.item
-                    sped.add("0.25").setOnMenuItemClickListener {
-                        cs(0.25F)
-                        true
-                    }
-                    sped.add("0.5").setOnMenuItemClickListener {
-                        cs(0.5F)
-                        true
-                    }
-                    sped.add("1").setOnMenuItemClickListener {
-                        cs(1F)
-                        true
-                    }
-                    sped.add("1.25").setOnMenuItemClickListener {
-                        cs(1.25F)
-                        true
-                    }
-                    sped.add("1.5").setOnMenuItemClickListener {
-                        cs(1.5F)
-                        true
-                    }
-                    sped.add("2").setOnMenuItemClickListener {
-                        cs(2F)
-                        true
-                    }
-                    val p = menu.addSubMenu("Pitch")
-
-                    p.add("0.25").setOnMenuItemClickListener {
-                        cP(0.25F)
-                        true
-                    }
-                    p.add("0.5").setOnMenuItemClickListener {
-                        cP(0.5F)
-                        true
-                    }
-                    p.add("1").setOnMenuItemClickListener {
-                        cP(1F)
-                        true
-                    }
-                    p.add("1.25").setOnMenuItemClickListener {
-                        cP(1.25F)
-                        true
-                    }
-                    p.add("1.5").setOnMenuItemClickListener {
-                        cP(1.5F)
-                        true
-                    }
-                    p.add("2").setOnMenuItemClickListener {
-                        cP(2F)
-                        true
-                    }
-                    return super.onCreateOptionsMenu(menu)
-                }
-
-
-
-
-
-
-                override fun onSaveInstanceState(): Bundle {
-                    val o = super.onSaveInstanceState()
-                    saveDataForRecreate(o)
-                    return o
-                }
-
-                override fun onNavigateUp() {
-                    onBackPressed()
-                }
-
-                override fun onBackPressed() {
-                    if(currentActionMode != null){
-                        destroyActionMode()
-                        return
-                    }
-                    val r = findViewById<ViewAnimator>(R.id.root)
-                    if(r.displayedChild > 0){
-                        r.showPrevious()
-                        return
-                    }
-                    dismiss()
-                }
-
-
-
-
-                override fun dismiss() {
-                    onUpdateGUI.interrupt()
-                    super.dismiss()
-                }
-            }
+            return MSP()
         }
         return super.onCreateDialog(id)
     }
@@ -730,22 +298,18 @@ class MusicActivity : Activity() {
 
 
     private fun showSong() {
-
-        fun ContentValues.name():String{
-            return getAsString(MediaStore.Audio.Media.TITLE).orEmpty()
-        }
-        Thread{
+        fun ContentValues.name(): String = getAsString(MediaStore.Audio.Media.TITLE).orEmpty()
+        Thread {
+            items.clear()
             getSongList()
             items.sortWith { a, b -> a.name().compareTo(b.name()) }
-            if (!array.isEmpty) {
-                array.clear()
-            }
-            runOnUiThread {
-                array.addAll(items.map { it.name() })
-            }
             musicService?.setList(items)
+            val names = items.map { it.name() }
+            runOnUiThread {
+                array.clear()
+                array.addAll(names)
+            }
         }.start()
-
     }
 
 
@@ -773,54 +337,507 @@ class MusicActivity : Activity() {
         super.onSaveInstanceState(outState)
     }
 
-    //for newest
+
     private fun getSongList() {
-
         val musicResolver = contentResolver
-
         val musicUri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-
         val selection = "${MediaStore.Audio.Media.DATA} LIKE ? AND ${MediaStore.Audio.Media.DURATION} >= ?"
-
         val selectionArgs = arrayOf("%/Music/%", "15000")
-
         val musicCursor = musicResolver.query(musicUri, null, selection, selectionArgs, null)
-
         if ((musicCursor != null) && musicCursor.moveToFirst()) {
-
             do {
                 val item = ContentValues()
                 DatabaseUtils.cursorRowToContentValues(musicCursor, item)
                 items.add(item)
-                ContentValues()
-
-
-
             } while (musicCursor.moveToNext())
-
             musicCursor.close()
-
         } else {
-
             Log.d("MyTag", "The song list is empty")
-
         }
-
     }
-
 
     override fun onDestroy() {
         unbindService(musicConnection)
         if(isFinishing){
             stopService(playIntent)
         }
-
         musicService = null
-
-
-
         super.onDestroy()
+    }
+    inner class MSP(): Paper(this) {
 
+
+        val meca = object : MediaSession.Callback() {
+            val m get() = musicService?.mediaPlayer
+            override fun onPlay() {
+                m?.start()
+            }
+
+            override fun onPause() {
+                m?.pause()
+            }
+
+            override fun onStop() {
+                m?.stop()
+            }
+
+            override fun onSeekTo(pos: Long) {
+                m?.seekTo(pos.toInt())
+            }
+
+            override fun onRewind() {
+                super.onRewind()
+            }
+
+            override fun onFastForward() {
+                super.onFastForward()
+            }
+
+
+
+
+            override fun onSkipToPrevious() {
+                musicService?.apply{
+                    if (songPosition > 1) {
+                        songPosition -= 1
+                    };playSong()
+                };initMTI()
+            }
+
+            override fun onSkipToNext() {
+                musicService?.apply{
+                    if (songPosition < songs.size - 1) {
+                        songPosition += 1
+                    };playSong()
+                };initMTI()
+            }
+        }
+        init{
+            musicService?.med?.setCallback(meca)
+        }
+        private val speedT = layoutInflater.inflate(R.layout.speed,null) as SweetieGround
+
+        val mepopupParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG,
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            PixelFormat.TRANSLUCENT
+        )
+        //info popup
+        private val infoT = layoutInflater.inflate(R.layout.info_mtdt,null) as SweetieGround
+
+
+
+        private fun showNotif(mCurrentPosition: Int, max: Int) {
+            if(musicService==null)return
+            val currentItem = musicService!!.currentItem
+            val b = Notification.Builder(musicService!!, "c").apply {
+                setSmallIcon(R.drawable.play)
+                setContentTitle(currentItem.getAsString(MediaStore.Audio.Media.TITLE))
+                setContentText(currentItem.getAsString(MediaStore.Audio.Media.ARTIST))
+                setLargeIcon((imgcov.drawable as? BitmapDrawable)?.bitmap)
+                setPriority(Notification.PRIORITY_LOW)
+                setProgress(max, mCurrentPosition, false)
+                setOngoing(true)
+                setStyle(Notification.MediaStyle().setShowActionsInCompactView(0,1,2).setMediaSession(musicService!!.med.sessionToken))
+                setOnlyAlertOnce(true)
+                setCategory(Notification.CATEGORY_SERVICE)
+            }.build()
+            val n = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            n.createNotificationChannel(
+                NotificationChannel(
+                    "c",
+                    "Music",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                )
+            )
+            n.notify(1, b)
+        }
+        private fun timeFormat(int:Int) = java.lang.String.format(
+            "%02d:%02d ",
+            TimeUnit.MILLISECONDS.toMinutes(int.toLong()),
+            TimeUnit.MILLISECONDS.toSeconds(
+                int.toLong()
+            ) - TimeUnit.MINUTES.toSeconds(
+                TimeUnit.MILLISECONDS.toMinutes(
+                    int.toLong()
+                )
+            )
+        )
+
+        private val seekbar get()= findViewById<SeekBar>(R.id.slider)
+        private val play get()= findViewById<ImageButton>(R.id.play)
+
+        //wait until item ready
+        fun waitUntilPlaylist(){
+            while(
+                (musicService?.songs?.isNullOrEmpty() == true) or
+                (musicService?.songPosition == -1)
+            ){}//wait
+        }
+
+        private var onUpdateGUI: Thread? = null
+
+
+
+        fun unpackGUI(){
+            onUpdateGUI?.interrupt()
+            onUpdateGUI = Thread {
+                while (!Thread.currentThread().isInterrupted) {
+                    val dd = this
+                    musicService?.apply {
+                        if (songs.isNotEmpty() && songPosition in songs.indices && isPlayerReady) {
+                            try {
+                                val mCurrentPosition: Int = mediaPlayer.currentPosition / 1000
+                                val max: Int = mediaPlayer.duration / 1000
+                                val playing = mediaPlayer.isPlaying
+                                val item = currentItem
+
+                                runOnUiThread {
+                                    seekbar?.max = max
+                                    seekbar?.progress = mCurrentPosition
+                                    item.getAsString(MediaStore.Audio.Media.TITLE)?.let { name ->
+                                        dd.findViewById<TextView>(R.id.song)?.text = name
+                                    }
+                                    dd.findViewById<TextView>(R.id.artist)
+                                        ?.text = item.getAsString(MediaStore.Audio.Media.ARTIST)
+                                    dd.findViewById<TextView>(R.id.dur)?.text = timeFormat(max * 1000)
+                                    dd.findViewById<TextView>(R.id.pos)?.text = timeFormat(mCurrentPosition * 1000)
+                                    if (!playing) {
+                                        play?.setImageResource(R.drawable.play)
+                                        play?.tooltipText = getString(R.string.pause)
+                                    } else {
+                                        play?.setImageResource(R.drawable.pause)
+                                        play?.tooltipText = getString(R.string.play)
+                                    }
+                                }
+
+                                med.setPlaybackState(getPlayBackState())
+                                med.setMetadata(
+                                    MediaMetadata.Builder()
+                                        .putLong(MediaMetadata.METADATA_KEY_DURATION, max.toLong() * 1000)
+                                        .build()
+                                )
+                                showNotif(mCurrentPosition, max)
+                            } catch (e: IllegalStateException) {
+                                // Player transitioned between states; retry next tick
+                            }
+                        }
+                    }
+                    try {
+                        Thread.sleep(50L)
+                    } catch (e: InterruptedException) {
+                        break
+                    } catch (e: IllegalThreadStateException){
+                        break
+                    }
+                }
+            }.also { it.start() }
+        }
+
+        fun initGUI(){
+            Thread{
+                while(musicService==null){}//wait
+                val mediaPlayer = musicService!!.mediaPlayer
+                runOnUiThread {
+                    play?.setOnClickListener {V->
+                        V.animate()
+                            .scaleX(0.85f)
+                            .scaleY(0.85f)
+                            .alpha(0.7F)
+                            .setInterpolator(DecelerateInterpolator())
+                            .setDuration(80)
+                            .withEndAction{
+                                if (mediaPlayer.isPlaying) {
+                                    mediaPlayer.pause()
+                                } else {
+                                    mediaPlayer.start()
+                                }
+                                V.animate()
+                                    .scaleX(1f)
+                                    .scaleY(1f)
+                                    .alpha(1F)
+                                    .setDuration(120)
+                                    .setInterpolator(AnticipateInterpolator())
+                                    .start();
+                            }
+                            .start();
+
+                    }
+
+                    findViewById<View>(R.id.prev)?.setOnClickListener {
+                        meca.onSkipToPrevious()
+                    }
+                    findViewById<View>(R.id.next)?.setOnClickListener {
+                        meca.onSkipToNext()
+                    }
+
+                    seekbar?.setOnSeekBarChangeListener(object :
+                        SeekBar.OnSeekBarChangeListener {
+                        override fun onStopTrackingTouch(seekBar: SeekBar) {
+                        }
+
+                        override fun onStartTrackingTouch(seekBar: SeekBar) {
+                        }
+
+                        override fun onProgressChanged(
+                            seekBar: SeekBar,
+                            progress: Int,
+                            fromUser: Boolean
+                        ) {
+                            if (fromUser && (musicService?.songPosition != -1)) {
+                                mediaPlayer.seekTo(progress * 1000)
+                            }
+                        }
+                    })
+
+                }
+                if (musicService != null) {
+                    waitUntilPlaylist()
+                    loadAlbumArtFromMediaStore(
+                        musicService?.currentItem?.getAsLong(MediaStore.Audio.Media._ID)
+                            ?: 0L
+                    )
+                    runOnUiThread{
+                        initMTI()
+                    }
+                }
+            }.start()
+            unpackGUI()
+        }
+
+
+
+        private fun initMTI(){
+            val ity = musicService?.currentItem
+            if(ity==null){
+                return
+            }
+            val mtia = ArrayAdapter(context, android.R.layout.simple_list_item_1, mutableListOf<kotlin.String>(""))
+            mtia.addAll(ity.keySet().toMutableList())
+            findViewById<ListView>(R.id.mti)?.let {
+                if(it.adapter is ArrayAdapter<*>){
+                    (it.adapter as ArrayAdapter<*>).clear()
+                }
+                it.adapter = mtia
+                it.onItemClickListener = AdapterView.OnItemClickListener { _, _, i, _ ->
+                    AlertDialog.Builder(context)
+                        .setTitle(mtia.getItem(i))
+                        .setMessage(ity.getAsString(mtia.getItem(i)))
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                }
+            }
+            loadAlbumArtFromMediaStore(
+                musicService?.currentItem?.getAsLong(MediaStore.Audio.Media._ID)
+                    ?: 0L
+            )
+        }
+
+        private val minFactor = 0.25f
+        private val step = 0.05f
+
+        private fun progressToFactor(progress: Int): Float = minFactor + (progress * step)
+        private fun factorToProgress(factor: Float): Int = ((factor - minFactor) / step).toInt().coerceIn(0, 35)
+
+        private val m = Markwon.builder(context)
+            .usePlugin(CorePlugin.create())
+            .usePlugin(StrikethroughPlugin.create())
+            .build()
+
+        override fun show() {
+            setContentView(R.layout.now_playing)
+            super.show()
+            initGUI()
+            actionBar?.setDisplayHomeAsUpEnabled(true)
+            actionBar?.elevation=0F
+
+
+
+
+            infoT.findViewById<View>(R.id.more)?.setOnClickListener {
+                window!!.windowManager.removeViewImmediate(infoT)
+                findViewById<ViewAnimator>(R.id.root)?.displayedChild = 1
+            }
+            infoT.findViewById<View>(R.id.close)?.setOnClickListener {
+                window!!.windowManager.removeViewImmediate(infoT)
+            }
+            speedT.findViewById<View>(R.id.close)?.setOnClickListener {
+                window!!.windowManager.removeViewImmediate(speedT)
+            }
+
+
+
+
+            // init speed popop
+            val speedBar = speedT.findViewById<SeekBar>(R.id.speed)
+            val speedLabel = speedT.findViewById<TextView>(R.id.speedLabel)
+            val pitBar = speedT.findViewById<SeekBar>(R.id.pitch)
+            val pitLabel = speedT.findViewById<TextView>(R.id.pitchLabel)
+            speedT.findViewById<View>(R.id.reset).setOnClickListener {
+                speedBar.progress = factorToProgress(1F);cs(1F)
+                pitBar.progress = factorToProgress(1F);cP(1F);
+            }
+            speedBar.max = 35;pitBar.max = 35
+            speedBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
+                    val factor = progressToFactor(progress)
+                    speedLabel.text = "${getString(R.string.speed)} - ${String.format(" % .2f x ", factor)}"
+                    if (fromUser) {
+                        cs(factor)
+                    }
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar) {}
+            })
+            pitBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
+                    val factor = progressToFactor(progress)
+                    pitLabel.text = "${getString(R.string.pitch)} - ${String.format(" % .2f x ", factor)}"
+                    if (fromUser) {
+                        cP(factor)
+                    }
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar) {}
+            })
+            speedT.defaultOnShow = {
+                val currentSpeed = musicService?.mediaPlayer?.playbackParams?.speed ?: 1f
+                val currentPitch = musicService?.mediaPlayer?.playbackParams?.pitch ?: 1f
+                speedBar.progress = factorToProgress(currentSpeed)
+                pitBar.progress = factorToProgress(currentPitch)
+                pitLabel.text = "${getString(R.string.pitch)} - ${String.format(" % .2f x ", currentPitch)}"
+                speedLabel.text = "${getString(R.string.speed)} - ${String.format(" % .2f x ", currentSpeed)}"
+            }
+
+        }
+
+
+
+        override fun onAttachedToWindow() {
+
+            super.onAttachedToWindow()
+
+        }
+
+
+        //for change pitch
+        fun cP(r:Float){
+            val f = musicService?.mediaPlayer?.playbackParams ?: PlaybackParams()
+            f?.pitch = r
+            musicService?.mediaPlayer?.playbackParams = f
+        }
+
+        //for change speed
+        fun cs(r:Float){
+            val f = musicService?.mediaPlayer?.playbackParams ?: PlaybackParams()
+            f?.speed = r
+            musicService?.mediaPlayer?.playbackParams = f
+        }
+        val imgcov get() = findViewById<ImageView>(R.id.coverSong)
+
+        private fun loadAlbumArtFromMediaStore(id: Long) {
+            Thread {
+
+                val rt = MediaMetadataRetriever()
+                val artwork = try {
+                    val audioUri = ContentUris.withAppendedId(
+                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                        id
+                    )
+                    rt.setDataSource(this@MusicActivity, audioUri)
+                    val artBytes = rt.embeddedPicture
+                    if (artBytes != null && artBytes.isNotEmpty()) {
+                        BitmapFactory.decodeByteArray(artBytes, 0, artBytes.size)
+                    } else {
+                        null
+                    }
+                } catch (e: Exception) {
+                    Log.e("MUSIC ACTIVITY", "Failed to load album art for id=$id", e)
+                    null
+                } finally {
+                    try {
+                        rt.release()
+                    } catch (_: Exception) {
+                    }
+                }
+
+                imgcov?.post {
+                    if (artwork != null) {
+                        imgcov.setImageDrawable(BitmapDrawable(resources,artwork))
+                    } else {
+                        imgcov.setImageResource(R.drawable.ic_launcher_foreground)
+                    }
+                }
+            }.start()
+        }
+        override fun onCreateOptionsMenu(menu: Menu): Boolean {
+            menu.add(R.string.speed).setOnMenuItemClickListener {
+                if(speedT.parent == null){
+                    val speedTParams = WindowManager.LayoutParams()
+                    speedTParams.copyFrom(mepopupParams)
+                    speedTParams.gravity = Gravity.TOP or Gravity.END
+                    window!!.windowManager.addView(speedT, speedTParams)
+                }else{
+                    window!!.windowManager.removeViewImmediate(speedT)
+                }
+                true
+            }
+            menu.add("Information").setOnMenuItemClickListener {
+                infoT.defaultOnShow = {
+                    val msg = SpannableStringBuilder("")
+                    infoT.findViewById<TextView>(R.id.title)
+                        ?.setText(musicService?.currentItem?.getAsString("title"))
+                    msg.append("- Album: ${musicService?.currentItem?.getAsString("album")}\n")
+                    msg.append("- Artist: ${musicService?.currentItem?.getAsString("artist")}\n")
+                    msg.append("- Author: ${musicService?.currentItem?.getAsString("author")}\n")
+                    msg.append("- Where?: ${musicService?.currentItem?.getAsString("_data")}\n")
+                    m.setMarkdown(infoT.findViewById<TextView>(R.id.info), msg.toString())
+
+                }
+                val speedTParams = WindowManager.LayoutParams()
+                speedTParams.copyFrom(mepopupParams)
+                speedTParams.gravity = Gravity.TOP or Gravity.CENTER
+                window!!.windowManager.addView(infoT, speedTParams)
+                true
+            }
+            return super.onCreateOptionsMenu(menu)
+        }
+
+
+
+        override fun onSaveInstanceState(): Bundle {
+            val o = super.onSaveInstanceState()
+            saveDataForRecreate(o)
+            return o
+        }
+
+        override fun onNavigateUp() {
+            onBackPressed()
+        }
+
+        override fun onBackPressed() {
+            if(currentActionMode != null){
+                destroyActionMode()
+                return
+            }
+            val r = findViewById<ViewAnimator>(R.id.root)
+            if(r.displayedChild > 0){
+                r.showPrevious()
+                return
+            }
+            dismiss()
+        }
+
+
+
+
+        override fun dismiss() {
+            onUpdateGUI?.interrupt()
+            onUpdateGUI = null
+            super.dismiss()
+        }
     }
 
 

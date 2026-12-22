@@ -1,70 +1,75 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<com.wiwolf.music.SweetieGround xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
+    android:layout_width="wrap_content"
     android:orientation="vertical"
     xmlns:tools="http://schemas.android.com/tools"
-    android:backgroundTint="?android:colorBackground"
-    android:background="@android:drawable/dialog_holo_light_frame"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
     android:layout_height="wrap_content">
 
     <LinearLayout
         android:layout_width="match_parent"
+        android:orientation="vertical"
+        android:minWidth="300dp"
+        android:padding="5dp"
+        android:layout_margin="5dp"
+        android:elevation="5dp"
+        android:backgroundTint="?android:colorBackground"
+        android:background="@android:drawable/editbox_background"
         android:layout_height="wrap_content">
-        <TextView
-            android:id="@+id/title"
-            android:layout_gravity="center"
-            android:fontFamily="sans-serif-condensed"
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:textStyle="bold"
-            android:textSize="10sp"
-            android:textAppearance="?android:attr/textAppearanceListItemSmall"
-            android:gravity="center_vertical"
-            android:padding="6dp"
-            tools:text="TextView" />
+            android:padding="5dp"
+            android:layout_height="wrap_content">
+            <TextView
+                android:id="@+id/title"
+                android:layout_gravity="center"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textStyle="bold"
+                android:textAppearance="?android:attr/textAppearanceListItemSmall"
+                android:gravity="center_vertical"
+                android:padding="6dp"
+                tools:text="Info" />
 
-        <ImageView
-            android:id="@+id/close"
-            android:padding="6dp"
+            <ImageView
+                android:id="@+id/close"
+                android:layout_width="35dp"
+                android:layout_height="35dp"
+                android:padding="6dp"
+                android:background="?android:selectableItemBackgroundBorderless"
+                android:src="@drawable/close" />
+
+        </LinearLayout>
+
+
+
+
+
+        <TextView
+            android:id="@+id/info"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:tint="@color/white"
-            android:rotation="90"
-            android:src="@drawable/back_small" />
+            android:layout_weight="1"
+            android:fontFamily="@font/jetbramo"
+            android:textSize="12sp"
+            android:textAppearance="?android:attr/textAppearanceListItemSmall"
+            android:padding="5dp"
+            android:gravity="center_vertical"
+            android:text="TextView" />
 
+        <Button
+            android:id="@+id/more"
+            android:layout_width="wrap_content"
+            android:layout_gravity="end"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="More" />
     </LinearLayout>
 
 
 
-    <View
-        android:id="@+id/divider"
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_weight="1"
-        android:background="?android:textColorPrimary"
-        android:layout_margin="3dp" />
 
-    <TextView
-        android:id="@+id/info"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:fontFamily="sans-serif-condensed-light"
-        android:textSize="12sp"
-        android:textAppearance="?android:attr/textAppearanceListItemSmall"
-        android:padding="5dp"
-        android:gravity="center_vertical"
-        android:text="TextView" />
-
-    <Button
-        android:id="@+id/more"
-        android:layout_width="wrap_content"
-        android:layout_gravity="end"
-        android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:text="More" />
-
-
-</LinearLayout>
+</com.wiwolf.music.SweetieGround>

@@ -8,71 +8,72 @@
     android:outAnimation="@android:anim/fade_out"
     android:layout_height="match_parent">
 
-    <RelativeLayout
+    <LinearLayout
         android:layout_width="match_parent"
+        android:orientation="vertical"
         android:layout_height="match_parent">
 
 
         <ImageView
-            android:minHeight="360dp"
-            tools:src="@color/white"
-            android:layout_centerInParent="true"
-            android:layout_height="wrap_content"
+            android:id="@+id/coverSong"
             android:layout_width="match_parent"
-            android:id="@+id/coverSong"/>
+            android:layout_height="match_parent"
+            android:minHeight="360dp"
+            android:layout_weight="1"
+            tools:src="@color/white" />
         <LinearLayout
-            android:layout_alignParentBottom="true"
             android:id="@+id/bottom"
+
+            android:background="?android:colorBackground"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingBottom="15dp">
 
 
-
-            <HorizontalScrollView
-                android:visibility="gone"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_above="@id/controls"
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_marginStart="10dp"
                 android:layout_weight="1"
-                android:background="#30BDBDBD">
+                android:orientation="vertical">
 
-                <LinearLayout
+                <TextView
+                    android:id="@+id/song"
+                    style="?android:textAppearanceLarge"
                     android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
-                    android:layout_marginStart="10dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
+                    android:layout_height="wrap_content"
+                    android:layout_margin="3dp"
+                    android:lines="1"
+                    android:singleLine="true"
+                    android:text="Music" />
 
-                    <TextView
-                        android:id="@+id/name"
-                        style="?android:textAppearanceLarge"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_margin="7dp"
-                        android:lines="1"
-                        android:singleLine="true"
-                        android:text="Music" />
+                <TextView
+                    android:id="@+id/artist"
+                    style="?android:textAppearanceSmall"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_margin="3dp"
+                    android:lines="1"
+                    android:singleLine="true"
+                    android:text="Music" />
 
-                    <TextView
-                        android:id="@+id/info"
-                        style="?android:textAppearanceSmall"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_margin="7dp"
-                        android:lines="1"
-                        android:singleLine="true"
-                        android:text="Music" />
-
-                </LinearLayout>
-            </HorizontalScrollView>
+            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/controls"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
+                <SeekBar
+                    android:id="@+id/slider"
+                    android:layout_weight="1"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:progress="50" />
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -85,23 +86,21 @@
                         android:layout_height="wrap_content"
                         android:layout_gravity="center"
                         android:text="0.30"
-                        android:fontFamily="monospace"
+                        android:fontFeatureSettings="tnum"
                         android:textColor="?android:colorAccent"
                         android:textStyle="bold" />
-                    <SeekBar
-                        android:id="@+id/slider"
+                    <Space
                         android:layout_weight="1"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_gravity="center"
-                        android:progress="50" />
+                        android:layout_gravity="center" />
 
                     <TextView
                         android:id="@+id/dur"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_gravity="center"
-                        android:fontFamily="monospace"
+                        android:fontFeatureSettings="tnum"
                         android:text="1.00" />
                 </LinearLayout>
 
@@ -113,30 +112,32 @@
 
                     <ImageButton
                         android:id="@+id/prev"
-                        style="@android:style/Widget.Holo.Button.Borderless"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
+                        style="?android:borderlessButtonStyle"
+                        android:layout_width="65dp"
+                        android:layout_height="65dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_marginEnd="8dp"
                         android:minHeight="65dp"
-                        android:src="@drawable/previous" />
+                        android:src="@drawable/skip_previous" />
 
                     <ImageButton
                         android:id="@+id/play"
-                        style="@android:style/Widget.Holo.Button.Borderless"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:minHeight="65dp"
+                        android:layout_width="65dp"
+                        android:layout_height="65dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_marginEnd="8dp"
+                        android:backgroundTint="?android:attr/textColorHighlight"
                         android:src="@drawable/play" />
 
                     <ImageButton
                         android:id="@+id/next"
-                        style="@android:style/Widget.Holo.Button.Borderless"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
+                        style="?android:borderlessButtonStyle"
+                        android:layout_width="65dp"
+                        android:layout_height="65dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_marginEnd="8dp"
                         android:minHeight="65dp"
-                        android:src="@drawable/next" />
+                        android:src="@drawable/skip_next" />
                 </LinearLayout>
 
 
@@ -144,7 +145,7 @@
 
             </LinearLayout>
         </LinearLayout>
-    </RelativeLayout>
+    </LinearLayout>
 
 
 
