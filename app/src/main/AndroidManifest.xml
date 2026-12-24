@@ -15,6 +15,7 @@
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:name=".Aplk"
         android:theme="@style/Theme.Mz">
 
         <service android:name=".MuService"
@@ -29,6 +30,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".ExcludeDirsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".LeverControls"
+            android:label="@string/set"
+            android:exported="false" />
     </application>
 
 </manifest>

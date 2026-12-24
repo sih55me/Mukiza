@@ -1,4 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <PreferenceCategory android:title="@string/library">
+        <Preference
+            android:key="excldir"
+            android:widgetLayout="@layout/decorate_next_icon"
+            android:title="Exclude Directory"/>
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="Playback">
+        <ListPreference
+            android:defaultValue="no"
+            android:entries="@array/aftersongTitle"
+            android:entryValues="@array/aftersongId"
+            android:key="aftersong"
+            android:title="If the song ends," />
+    </PreferenceCategory>
+
+
+    <PreferenceCategory android:title="Credits">
+        <Preference
+            android:title="Pictogrammers - Material Design Icons">
+            <intent
+                android:action="android.intent.action.VIEW"
+                android:data="https://pictogrammers.com/library/mdi/"/>
+        </Preference>
+    </PreferenceCategory>
+
 </PreferenceScreen>

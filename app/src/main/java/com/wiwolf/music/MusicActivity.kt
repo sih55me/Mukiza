@@ -37,7 +37,7 @@ import android.text.TextWatcher
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.Menu
+import android.view.KeyEvent
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
@@ -59,11 +59,16 @@ import android.widget.ListView
 import android.widget.SearchView
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import android.widget.ViewAnimator
 import io.noties.markwon.Markwon
 import io.noties.markwon.core.CorePlugin
 import io.noties.markwon.ext.strikethrough.StrikethroughPlugin
+import java.util.Random
 import java.util.concurrent.TimeUnit
+import android.view.KeyboardShortcutGroup
+import android.view.KeyboardShortcutInfo
+import android.view.Menu
 
 
 class MusicActivity : Activity() {
@@ -80,22 +85,18 @@ class MusicActivity : Activity() {
         super.onResume()
 
     }
+    private val prefs by lazy { getSharedPreferences("music_prefs", MODE_PRIVATE) }
+    private val KEY_EXCLUDED_DIRS = "excluded_dirs"
+
+    private fun getExcludedDirs(): MutableSet<String> {
+        return prefs.getStringSet(KEY_EXCLUDED_DIRS, emptySet())?.toMutableSet() ?: mutableSetOf()
+    }
+
     override fun onPause() {
-        super.onPause();uiHandler.removeCallbacks(uiTick)
+        super.onPause();
     }
     private val uiHandler = Handler(Looper.getMainLooper())
-    private val uiTick = object : Runnable {
-        override fun run() {
-            updateMiniPlayer()
-            uiHandler.postDelayed(this, 500L)
-        }
-    }
-    private fun updateMiniPlayer() {
-        val svc = musicService ?: return
-        val hasSong = svc.songPosition in svc.songs.indices
-        pplay.visibility = if (hasSong) View.VISIBLE else View.GONE
-        if (!hasSong) return
-    }
+
     private val musicConnection: ServiceConnection = object : ServiceConnection {
 
         override fun onServiceConnected(name: ComponentName, service: IBinder) {
@@ -123,6 +124,13 @@ class MusicActivity : Activity() {
                     listview.post { listview.setSelection(pos) }
                 }
             }
+            svc.onPlayListeners["fabSong"] = {
+                val pos = musicService?.songPosition ?: -1
+                pplay.visibility = if (pos != -1) View.VISIBLE else View.GONE
+                listview.setItemChecked(pos, true)
+                listview.post { listview.setSelection(pos) }
+
+            }
             musicBound = true
         }
 
@@ -136,23 +144,85 @@ class MusicActivity : Activity() {
         return super.onCreateOptionsMenu(menu)
     }
 
-
+    override fun onKeyShortcut(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_M) {
+            if(event?.isAltPressed == true){
+                closeOptionsMenu()
+                invalidateOptionsMenu()
+                openOptionsMenu()
+            }
+            return true
+        }
+        return super.onKeyShortcut(keyCode, event)
+    }
+    override fun onProvideKeyboardShortcuts(
+        data: MutableList<KeyboardShortcutGroup>,
+        menu: Menu?,
+        deviceId: Int
+    ) {
+        if (menu == null) {
+            return
+        }
+        var group: KeyboardShortcutGroup? = null
+        val menuSize = menu.size()
+        for (i in 0 until menuSize) {
+            val item = menu.getItem(i)
+            val title = item.title
+            val alphaShortcut = item.alphabeticShortcut
+            val alphaModifiers = item.alphabeticModifiers
+            if (title != null && alphaShortcut != Char.MIN_VALUE) {
+                if (group == null) {
+                    val resource = application.applicationInfo.labelRes
+                    group = KeyboardShortcutGroup(if (resource != 0) getString(resource) else null)
+                }
+                group.addItem(
+                    KeyboardShortcutInfo(title, alphaShortcut, alphaModifiers)
+                )
+            }
+        }
+        if (group != null) {
+            group.addItem( KeyboardShortcutInfo("Open Menu", KeyEvent.KEYCODE_M, KeyEvent.META_CTRL_ON or KeyEvent.META_ALT_ON),)
+            data.add(group)
+        }
+    }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         if(item.itemId == R.id.search){
             showDialog(2)
+        }else if(item.itemId == R.id.settings){
+            startActivityForResult(Intent(this, LeverControls::class.java),23)
         }else if(item.title == "Exit"){
             finish()
-        }else if(item.title == "k"){
+        }else if(item.title == "Shorcut Key"){
             requestShowKeyboardShortcuts()
+        }else if(item.title == "Shuffle"){
+            musicService?.songs?.size?.let {
+                if(it > 1){
+                    musicService?.setSong(kotlin.random.Random.nextInt(it-1))
+                    musicService?.playSong()
+                    musicService?.runningActivity = this
+                    showDialog(1)
+                }
+            }
+            if(musicService == null){
+                Toast.makeText(this, "Your library is empty / only 1 song", Toast.LENGTH_LONG).show()
+            }
         }
         return super.onOptionsItemSelected(item)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 23 && resultCode == RESULT_OK) {
+            if(data?.getStringExtra("goBackTo") == "refreshMusic"){
+                // Refresh ulang daftar lagu karena folder pengecualian berubah
+                showSong(forceRefresh = true)
+            }
+        }
     }
     val pplay get()= findViewById<ImageView>(R.id.miniPlayerContainer)
     @SuppressLint("MissingInflatedId")
     override fun onCreate(savedInstanceState: Bundle?) {
-        window.attributes.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_SEAMLESS
-        window.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_music_playlist)
         actionBar?.apply{
@@ -175,6 +245,18 @@ class MusicActivity : Activity() {
             if (items.isNotEmpty() && service.songs.isEmpty()) {
                 service.setList(items)
             }
+            pplay.also {p->
+                p.alpha = 0F;p.scaleY = 0.6F;p.scaleX = 0.6F
+                p.visibility = View.VISIBLE
+                p.postDelayed({
+                    p.animate()
+                        .setInterpolator(DecelerateInterpolator())
+                        .scaleX(1F)
+                        .scaleY(1F)
+                        .alpha(1F)
+                        .start()
+                }, 500L)
+            }
 
             // 1. Ambil judul lagu yang BENAR-BENAR diklik dari adapter (sudah ter-filter)
             val clickedTitle = array.getItem(position) ?: return@OnItemClickListener
@@ -189,10 +271,10 @@ class MusicActivity : Activity() {
                     service.setSong(realPosition)
                     service.playSong()
                 }
-                invalidateOptionsMenu()
                 service.runningActivity = this
                 showDialog(1)
             }
+
         }
         var isPPlayHidden = false
         var lastYL = -1 //last scroll in list
@@ -240,6 +322,34 @@ class MusicActivity : Activity() {
         pplay.setOnClickListener {
             showDialog(1)
         }
+        pplay.setOnCreateContextMenuListener { menu, view, info ->
+            menu.add("⏯ Toggle Play/Pause").setOnMenuItemClickListener {
+                if(paused){
+                    musicService?.mediaPlayer?.start()
+                }else{musicService?.mediaPlayer?.pause()}
+                true
+            }
+            menu.add("⏹ Stop").setOnMenuItemClickListener {
+                1f.let {i->pplay.let{p->
+                    p.alpha=i;p.scaleY-i;p.scaleX=i
+                    p.visibility = View.VISIBLE
+                }}
+
+                pplay.animate()
+                    .withEndAction {
+                        pplay.visibility = View.GONE
+                    }
+                    .setInterpolator(AccelerateInterpolator())
+                    .scaleX(0.6F)
+                    .scaleY(0.6F)
+                    .alpha(0F)
+                    .start()
+                musicService?.mediaPlayer?.reset()
+                removeDialog(1)
+                musicService?.songPosition = -1
+                true
+            }
+        }
 
     }
     fun saveDataForRecreate(b:Bundle){
@@ -264,7 +374,7 @@ class MusicActivity : Activity() {
                         playIntent = Intent(this, MuService::class.java)
                         bindService(playIntent!!, musicConnection, BIND_AUTO_CREATE)
                         startService(playIntent)
-                    };uiHandler.post(uiTick)
+                    };
                 }
                 if (grantResults[2] == PackageManager.PERMISSION_GRANTED) {
 
@@ -282,29 +392,22 @@ class MusicActivity : Activity() {
         return super.onCreateDialog(id)
     }
 
-    private fun showSong() {
-        
+    private fun showSong(forceRefresh: Boolean = false) {
         fun ContentValues.name(): String = getAsString(MediaStore.Audio.Media.TITLE).orEmpty()
         Thread {
             val loaded = getSongList()
             loaded.sortWith { a, b -> a.name().compareTo(b.name()) }
             val names = loaded.map { it.name() }
             runOnUiThread {
-                // Jika Service sudah sempat mengisi items saat rotate, abaikan hasil query ini
-                if (musicService?.songs?.isNotEmpty() == true && items.isNotEmpty()) return@runOnUiThread
-
+                if (!forceRefresh && musicService?.songs?.isNotEmpty() == true && items.isNotEmpty()) {
+                    return@runOnUiThread
+                }
                 items.clear()
                 items.addAll(loaded)
                 musicService?.setList(items.toMutableList())
 
                 array.clear()
-                Log.d("DUP", "showSong loaded = ${loaded.size}, array = ${array.count}")
                 array.addAll(names)
-                val pos = musicService?.songPosition ?: -1
-                if (pos in names.indices) {
-                    listview.setItemChecked(pos, true)
-                    listview.post { listview.setSelection(pos) }
-                }
             }
         }.start()
     }
@@ -326,20 +429,36 @@ class MusicActivity : Activity() {
         super.onRestoreInstanceState(savedInstanceState)
 
     }
-
+    val nti get() = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
     override fun onSaveInstanceState(outState: Bundle) {
         saveDataForRecreate(outState)
         super.onSaveInstanceState(outState)
     }
-
     private fun getSongList(): MutableList<ContentValues> {
-        
         val result = mutableListOf<ContentValues>()
         val musicResolver = contentResolver
         val musicUri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        val selection = "${MediaStore.Audio.Media.DATA} LIKE ? AND ${MediaStore.Audio.Media.DURATION} >= ?"
-        val selectionArgs = arrayOf("%/Music/%", "15000")
-        val musicCursor = musicResolver.query(musicUri, null, selection, selectionArgs, null)
+
+        val excludedDirs = getExcludedDirs()
+        val selectionBuilder = StringBuilder(
+            "${MediaStore.Audio.Media.DATA} LIKE ? AND ${MediaStore.Audio.Media.DURATION} >= ?"
+        )
+        val selectionArgs = mutableListOf("%/Music/%", "15000")
+
+        // Tambahkan klausa NOT LIKE untuk setiap folder yang dikecualikan
+        for (dir in excludedDirs) {
+            selectionBuilder.append(" AND ${MediaStore.Audio.Media.DATA} NOT LIKE ?")
+            selectionArgs.add("$dir%")
+        }
+
+        val musicCursor = musicResolver.query(
+            musicUri,
+            null,
+            selectionBuilder.toString(),
+            selectionArgs.toTypedArray(),
+            null
+        )
+
         if (musicCursor != null && musicCursor.moveToFirst()) {
             do {
                 val item = ContentValues()
@@ -347,10 +466,7 @@ class MusicActivity : Activity() {
                 result.add(item)
             } while (musicCursor.moveToNext())
             musicCursor.close()
-        } else {
-            Log.d("MyTag", "The song list is empty")
         }
-        Log.d("DUP", "getSongList size = ${result.size}")
         return result
     }
 
@@ -359,6 +475,7 @@ class MusicActivity : Activity() {
         if(isFinishing){
             stopService(playIntent)
         }
+        nti.cancel(1)
         musicService = null
         super.onDestroy()
     }
@@ -419,8 +536,6 @@ class MusicActivity : Activity() {
         }
     }
     inner class MSP(): Paper(this) {
-
-
         val meca = object : MediaSession.Callback() {
             val m get() = musicService?.mediaPlayer
             override fun onPlay() {
@@ -447,15 +562,12 @@ class MusicActivity : Activity() {
                 super.onFastForward()
             }
 
-
-
-
             override fun onSkipToPrevious() {
                 musicService?.apply{
                     if (songPosition > 1) {
                         songPosition -= 1
                     };playSong()
-                };initMTI()
+                };
             }
 
             override fun onSkipToNext() {
@@ -463,11 +575,13 @@ class MusicActivity : Activity() {
                     if (songPosition < songs.size - 1) {
                         songPosition += 1
                     };playSong()
-                };initMTI()
+                };
             }
         }
         init{
             musicService?.med?.setCallback(meca)
+            window?.attributes?.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_SEAMLESS
+            window?.attributes?.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
         private val speedT = layoutInflater.inflate(R.layout.speed,null) as SweetieGround
 
@@ -485,7 +599,7 @@ class MusicActivity : Activity() {
 
 
 
-        private fun showNotif(mCurrentPosition: Int, max: Int) {
+        private fun showNotif() {
             if(musicService==null)return
             val currentItem = musicService!!.currentItem
             val b = Notification.Builder(musicService!!, "c").apply {
@@ -494,21 +608,19 @@ class MusicActivity : Activity() {
                 setContentText(currentItem.getAsString(MediaStore.Audio.Media.ARTIST))
                 setLargeIcon((imgcov.drawable as? BitmapDrawable)?.bitmap)
                 setPriority(Notification.PRIORITY_LOW)
-                setProgress(max, mCurrentPosition, false)
                 setOngoing(true)
                 setStyle(Notification.MediaStyle().setShowActionsInCompactView(0,1,2).setMediaSession(musicService!!.med.sessionToken))
                 setOnlyAlertOnce(true)
                 setCategory(Notification.CATEGORY_SERVICE)
             }.build()
-            val n = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-            n.createNotificationChannel(
+
+            nti.createNotificationChannel(
                 NotificationChannel(
                     "c",
                     "Music",
                     NotificationManager.IMPORTANCE_DEFAULT
                 )
-            )
-            n.notify(1, b)
+            );nti.notify(1, b)
         }
         private fun timeFormat(int:Int) = java.lang.String.format(
             "%02d:%02d ",
@@ -573,14 +685,14 @@ class MusicActivity : Activity() {
                                         .putLong(MediaMetadata.METADATA_KEY_DURATION, max.toLong() * 1000)
                                         .build()
                                 )
-                                showNotif(mCurrentPosition, max)
+
                             } catch (e: IllegalStateException) {
                                 // Player transitioned between states; retry next tick
                             }
                         }
                     }
                     try {
-                        Thread.sleep(50L)
+                        Thread.sleep(500L)
                     } catch (e: InterruptedException) {
                         break
                     } catch (e: IllegalThreadStateException){
@@ -605,9 +717,16 @@ class MusicActivity : Activity() {
                             .withEndAction{
                                 if (mediaPlayer.isPlaying) {
                                     mediaPlayer.pause()
+                                    play?.setImageResource(R.drawable.play)
+                                    play?.tooltipText = getString(R.string.pause)
+                                    play?.contentDescription = getString(R.string.pause)
                                 } else {
                                     mediaPlayer.start()
+                                    play?.setImageResource(R.drawable.pause)
+                                    play?.tooltipText = getString(R.string.play)
+                                    play?.contentDescription = getString(R.string.play)
                                 }
+
                                 V.animate()
                                     .scaleX(1f)
                                     .scaleY(1f)
@@ -617,7 +736,6 @@ class MusicActivity : Activity() {
                                     .start();
                             }
                             .start();
-
                     }
 
                     findViewById<View>(R.id.prev)?.setOnClickListener {
@@ -627,8 +745,7 @@ class MusicActivity : Activity() {
                         meca.onSkipToNext()
                     }
 
-                    seekbar?.setOnSeekBarChangeListener(object :
-                        SeekBar.OnSeekBarChangeListener {
+                    seekbar?.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                         override fun onStopTrackingTouch(seekBar: SeekBar) {
                         }
 
@@ -653,7 +770,8 @@ class MusicActivity : Activity() {
                         musicService?.currentItem?.getAsLong(MediaStore.Audio.Media._ID)
                             ?: 0L
                     )
-                    runOnUiThread{
+                    musicService?.onPlayListeners["msp"] = {
+                        showNotif()
                         initMTI()
                     }
                 }
@@ -700,6 +818,8 @@ class MusicActivity : Activity() {
             .usePlugin(StrikethroughPlugin.create())
             .build()
 
+
+
         override fun show() {
             setContentView(R.layout.now_playing)
             super.show()
@@ -716,10 +836,6 @@ class MusicActivity : Activity() {
             speedT.findViewById<View>(R.id.close)?.setOnClickListener {
                 window!!.windowManager.removeViewImmediate(speedT)
             }
-
-
-
-
             // init speed popop
             val speedBar = speedT.findViewById<SeekBar>(R.id.speed)
             val speedLabel = speedT.findViewById<TextView>(R.id.speedLabel)
@@ -846,8 +962,6 @@ class MusicActivity : Activity() {
             return super.onCreateOptionsMenu(menu)
         }
 
-
-
         override fun onSaveInstanceState(): Bundle {
             val o = super.onSaveInstanceState()
             saveDataForRecreate(o)
@@ -871,10 +985,8 @@ class MusicActivity : Activity() {
             dismiss()
         }
 
-
-
-
         override fun dismiss() {
+            musicService?.onPlayListeners?.remove("msp")
             onUpdateGUI?.interrupt()
             onUpdateGUI = null
             super.dismiss()

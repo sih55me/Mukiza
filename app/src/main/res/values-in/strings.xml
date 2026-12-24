@@ -95,5 +95,10 @@
     <string name="clear">Bersihkan</string>
     <string name="title_activity_channel_info">Informasi Saluran</string>
     <string name="pitch">Tinggi Nada</string>
-
+    <string-array name="aftersongTitle">
+        <item>Biarin</item>
+        <item>Lagu berikut</item>
+        <item>Ulangi</item>
+        <item>Acak lagu</item>
+    </string-array>
 </resources>

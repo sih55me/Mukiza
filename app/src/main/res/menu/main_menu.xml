@@ -11,7 +11,8 @@
         android:alphabeticShortcut=","
         android:icon="@drawable/settings"
         android:title="@string/set" />
-    <item android:title="k" />
+    <item android:title="Shorcut Key" />
+    <item android:title="Shuffle"/>
     <item android:title="Exit"
         android:alphabeticShortcut="q" />
 

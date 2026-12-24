@@ -17,6 +17,7 @@ import android.preference.PreferenceManager
 import android.provider.MediaStore
 import android.util.Log
 import android.widget.Toast
+import kotlin.random.Random
 
 class MuService : Service(),
     MediaPlayer.OnPreparedListener,
@@ -33,7 +34,7 @@ class MuService : Service(),
 
     val sp by lazy { PreferenceManager.getDefaultSharedPreferences(this) }
 
-    var runningActivity: Activity? = null
+    var runningActivity: MusicActivity? = null
 
     var songPosition = -1
 
@@ -48,6 +49,8 @@ class MuService : Service(),
             )
         }
     }
+
+    val onPlayListeners = mutableMapOf<String,()->Unit>()
 
     override fun onBind(intent: Intent?): IBinder = musicBinder
 
@@ -97,7 +100,11 @@ class MuService : Service(),
         } catch (e: Exception) {
             Log.e("MUSIC SERVICE", "Error starting prepared player", e)
         }
+        onPlayListeners.forEach {
+            it.value()
+        }
     }
+
 
     override fun onError(mp: MediaPlayer?, what: Int, extra: Int): Boolean {
         isPlayerReady = false
@@ -122,8 +129,20 @@ class MuService : Service(),
     }
 
     override fun onCompletion(mp: MediaPlayer?) {
-
-
+        val aftersong = sp.getString("aftersong", "no")
+        if(aftersong == "next"){
+            if (songPosition < songs.size - 1) {
+                songPosition += 1
+                playSong()
+            }
+        }else if(aftersong == "loop"){
+            playSong()
+        }else if(aftersong == "nextshuf"){
+            if(songs.size > 1){
+                songPosition = Random.nextInt(songs.size - 1)
+                playSong()
+            }//else do nothing
+        }
     }
 
     @Synchronized
@@ -160,12 +179,12 @@ class MuService : Service(),
     }
 
     private fun initMusicPlayer() {
-        mediaPlayer.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
         val audioAttributes = AudioAttributes.Builder()
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .build()
         mediaPlayer.setAudioAttributes(audioAttributes)
+        mediaPlayer.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
         mediaPlayer.setOnPreparedListener(this)
         mediaPlayer.setOnCompletionListener(this)
         mediaPlayer.setOnErrorListener(this)
