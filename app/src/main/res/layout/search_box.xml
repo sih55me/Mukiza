@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="wrap_content"
+    android:orientation="vertical"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:orientation="vertical"
+        android:minWidth="300dp"
+        android:padding="5dp"
+        android:layout_margin="5dp"
+        android:elevation="5dp"
+        android:backgroundTint="?android:colorBackground"
+        android:background="@android:drawable/editbox_background"
+        android:layout_height="wrap_content">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:padding="5dp"
+            android:layout_height="wrap_content">
+
+            <EditText
+                android:id="@+id/query"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="35dp"
+                android:layout_gravity="center"
+                android:layout_weight="1"
+                android:singleLine="true"
+                android:maxLines="1"
+                android:background="@android:color/transparent"
+                android:gravity="center_vertical"
+                android:hint="Search music"
+                android:padding="6dp"
+                android:drawablePadding="5dp"
+                android:drawableTint="?android:textColorSecondary"
+                android:textAppearance="?android:attr/textAppearanceListItemSmall" />
+
+            <ImageButton
+                android:id="@+id/erase"
+                android:layout_width="35dp"
+                android:layout_height="35dp"
+                android:layout_marginStart="3dp"
+                android:layout_marginEnd="3dp"
+                android:layout_weight="0"
+                android:alpha="0"
+                android:visibility="gone"
+                android:background="?android:selectableItemBackgroundBorderless"
+                android:padding="6dp"
+                android:src="@drawable/backspace" />
+
+            <View
+                android:id="@+id/divider2"
+                android:layout_width="1dp"
+                android:layout_height="match_parent"
+                android:layout_weight="0"
+                android:background="?android:attr/listDivider" />
+
+            <ImageButton
+                android:id="@+id/close"
+                android:layout_width="35dp"
+                android:layout_height="35dp"
+                android:layout_marginStart="3dp"
+                android:layout_weight="0"
+                android:background="?android:selectableItemBackgroundBorderless"
+                android:padding="6dp"
+                android:src="@drawable/close" />
+
+        </LinearLayout>
+    </LinearLayout>
+
+
+
+
+</FrameLayout>

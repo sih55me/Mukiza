@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/search"
+        android:alphabeticShortcut="f"
+        android:icon="@drawable/search"
+        android:showAsAction="ifRoom"
+        android:title="@android:string/search_go" />
+    <item
+        android:id="@+id/settings"
+        android:alphabeticShortcut=","
+        android:icon="@drawable/settings"
+        android:title="@string/set" />
+    <item android:title="k" />
+    <item android:title="Exit"
+        android:alphabeticShortcut="q" />
+
+</menu>

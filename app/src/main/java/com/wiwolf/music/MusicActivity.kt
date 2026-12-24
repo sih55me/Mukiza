@@ -13,13 +13,14 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Intent
 import android.content.ServiceConnection
-import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.database.DatabaseUtils
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.Icon
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.media.MediaMetadata
 import android.media.MediaMetadataRetriever
 import android.media.PlaybackParams
@@ -28,33 +29,40 @@ import android.media.session.PlaybackState
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.MediaStore
+import android.text.Editable
 import android.text.SpannableStringBuilder
+import android.text.TextWatcher
 import android.util.Log
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.Menu
+import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewGroup
+import android.view.ViewManager
 import android.view.WindowManager
+import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.AccelerateInterpolator
 import android.view.animation.AnticipateInterpolator
-import android.view.animation.AnticipateOvershootInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.widget.AbsListView
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.ListView
-import android.widget.PopupWindow
+import android.widget.SearchView
 import android.widget.SeekBar
 import android.widget.TextView
-import android.widget.Toast
 import android.widget.ViewAnimator
 import io.noties.markwon.Markwon
 import io.noties.markwon.core.CorePlugin
 import io.noties.markwon.ext.strikethrough.StrikethroughPlugin
-import java.io.File
 import java.util.concurrent.TimeUnit
 
 
@@ -62,67 +70,58 @@ class MusicActivity : Activity() {
     private lateinit var listview : ListView
     private var items = mutableListOf<ContentValues>()
     private val array by lazy{ArrayAdapter(this, R.layout.playlist_item, mutableListOf<String>())}
-
     private var musicService: MuService? = null
-
-
     private var playIntent: Intent? = null
-
     private var musicBound = false
 
-    private var paused: Boolean = false
-
-    private var playbackPaused: Boolean = false
-
-    private val select
-        get() = musicService?.songPosition ?:-1
-
-
-    private var changeIcon : (Int) -> Unit = {}
-
-    private var showPlay : (Boolean) -> Unit = {}
-
-
-
-
-
-
-    override fun onStart() {
-
-        super.onStart()
-
-
-
-    }
-
-
+    private val paused: Boolean get() = musicService?.mediaPlayer?.isPlaying?.not()?:true
+    private val select get() = musicService?.songPosition ?:-1
     override fun onResume() {
         super.onResume()
-        if (playIntent == null) {
 
-            playIntent = Intent(this, MuService::class.java)
-
-            bindService(playIntent!!, musicConnection, BIND_AUTO_CREATE)
-
-            startService(playIntent)
-
-
-
+    }
+    override fun onPause() {
+        super.onPause();uiHandler.removeCallbacks(uiTick)
+    }
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private val uiTick = object : Runnable {
+        override fun run() {
+            updateMiniPlayer()
+            uiHandler.postDelayed(this, 500L)
         }
     }
-
-
+    private fun updateMiniPlayer() {
+        val svc = musicService ?: return
+        val hasSong = svc.songPosition in svc.songs.indices
+        pplay.visibility = if (hasSong) View.VISIBLE else View.GONE
+        if (!hasSong) return
+    }
     private val musicConnection: ServiceConnection = object : ServiceConnection {
 
         override fun onServiceConnected(name: ComponentName, service: IBinder) {
             val binder = service as MuBin
             musicService = binder.getService
+            Log.d("DUP", "onServiceConnected svc.songs = ${musicService?.songs?.size}, items = ${items.size}")
             musicService?.runningActivity = this@MusicActivity
-            if (items.isNotEmpty() && musicService?.songs.isNullOrEmpty()) {
-                musicService?.setList(items)
-            }
-            musicService?.mediaPlayer?.setOnTimedTextListener { mp, text ->
-                Toast.makeText(this@MusicActivity, text.text, Toast.LENGTH_SHORT).show()
+
+            val svc = musicService ?: return
+
+            if (svc.songs.isEmpty()) {
+                // Launch pertama: Service belum punya list, baru lakukan query
+                showSong()
+            } else {
+                // Rotate: langsung pakai list dari Service tanpa query ulang
+                items.clear()
+                items.addAll(svc.songs)
+                array.clear()
+                array.addAll(svc.songs.map {
+                    it.getAsString(MediaStore.Audio.Media.TITLE).orEmpty()
+                })
+                val pos = svc.songPosition
+                if (pos in 0 until array.count) {
+                    listview.setItemChecked(pos, true)
+                    listview.post { listview.setSelection(pos) }
+                }
             }
             musicBound = true
         }
@@ -132,56 +131,37 @@ class MusicActivity : Activity() {
         }
 
     }
-
-
     override fun onCreateOptionsMenu(menu: Menu?): Boolean {
-        menu?.apply {
-            add(0,R.id.coverSong,0,"NOW").setEnabled(false).setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
-            add(R.string.set)
-            add("Exit")
-        }
+        MenuInflater(this).inflate(R.menu.main_menu, menu)
         return super.onCreateOptionsMenu(menu)
     }
 
 
-    override fun onPrepareOptionsMenu(menu: Menu?): Boolean {
-        menu?.findItem(R.id.coverSong)?.isEnabled =(musicService?.songPosition?:-1) != -1
-        return super.onPrepareOptionsMenu(menu)
-    }
-
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if(item.title == "Exit"){
+        if(item.itemId == R.id.search){
+            showDialog(2)
+        }else if(item.title == "Exit"){
             finish()
-        }
-        if(item.title=="NOW"){
-            showDialog(1)
+        }else if(item.title == "k"){
+            requestShowKeyboardShortcuts()
         }
         return super.onOptionsItemSelected(item)
     }
-
-
-
-
-
-
-
+    val pplay get()= findViewById<ImageView>(R.id.miniPlayerContainer)
     @SuppressLint("MissingInflatedId")
     override fun onCreate(savedInstanceState: Bundle?) {
+        window.attributes.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_SEAMLESS
+        window.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_music_playlist)
         actionBar?.apply{
             elevation = 0F
         }
-
-
-
         listview = findViewById<ListView>(R.id.list)
-
         listview.choiceMode = AbsListView.CHOICE_MODE_SINGLE
-        listview = findViewById(R.id.list)
-        listview.adapter = array
-
+        listview.setTextFilterEnabled(true);
+        listview = findViewById(R.id.list);listview.adapter = array
         requestPermissions(
             arrayOf(
                 Manifest.permission.READ_MEDIA_AUDIO,
@@ -189,74 +169,79 @@ class MusicActivity : Activity() {
                 Manifest.permission.POST_NOTIFICATIONS
             ),10
         )
-
-
-
-
-
-
-
         //requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
         listview.onItemClickListener = AdapterView.OnItemClickListener{_,a,position,_->
             val service = musicService ?: return@OnItemClickListener
             if (items.isNotEmpty() && service.songs.isEmpty()) {
                 service.setList(items)
             }
-            if (position != select || !service.isPlayerReady) {
-                service.setSong(position)
-                service.playSong()
-            }
-            invalidateOptionsMenu()
-            service.runningActivity = this
-            showDialog(1)
-        }
 
+            // 1. Ambil judul lagu yang BENAR-BENAR diklik dari adapter (sudah ter-filter)
+            val clickedTitle = array.getItem(position) ?: return@OnItemClickListener
+
+            // 2. Cari index aslinya di dalam service.songs (atau items)
+            val realPosition = service.songs.indexOfFirst {
+                it.getAsString(MediaStore.Audio.Media.TITLE) == clickedTitle
+            }
+
+            if (realPosition != -1) {
+                if (realPosition != select || !service.isPlayerReady) {
+                    service.setSong(realPosition)
+                    service.playSong()
+                }
+                invalidateOptionsMenu()
+                service.runningActivity = this
+                showDialog(1)
+            }
+        }
+        var isPPlayHidden = false
+        var lastYL = -1 //last scroll in list
         listview.setOnScrollListener(object : AbsListView.OnScrollListener{
             override fun onScroll(
                 view: AbsListView?, firstVisibleItem: Int,
                 visibleItemCount: Int, totalItemCount: Int) {
-                if(view ==null)
-                    return
-                if ((firstVisibleItem > 0) or (view!!.getChildCount() > 0) and
-                    ((view!!.getChildAt(0)?.getTop()?:0) < 0)) {
 
-                    actionBar?.setElevation(8f);
-                } else {
-                    actionBar?.setElevation(0f);
+                if (totalItemCount == 0) return
+
+                val child = view?.getChildAt(0) ?: return
+
+                val currentY =
+                    firstVisibleItem * child.height - child.top
+
+                if (lastYL != -1) {
+                    if (currentY > lastYL && !isPPlayHidden) {
+                        pplay.animate()
+                            .setInterpolator(AccelerateInterpolator())
+                            .scaleX(0.6F)
+                            .scaleY(0.6F)
+                            .alpha(0F)
+                            .start()
+
+                        isPPlayHidden = true
+
+                    } else if (currentY < lastYL && isPPlayHidden) {
+                        pplay.animate()
+                            .setInterpolator(DecelerateInterpolator())
+                            .scaleX(1F)
+                            .scaleY(1F)
+                            .alpha(1F)
+                            .start()
+
+                        isPPlayHidden = false
+                    }
                 }
+                lastYL = currentY
             }
 
             override fun onScrollStateChanged(p0: AbsListView?, p1: Int) {
 
             }
         })
-
-        Thread{
-            while (musicService==null){}
-
-            musicService?.setList(items)
-            musicService?.songPosition = savedInstanceState?.getInt("currentIndex")?:-1
-            while(musicService?.songs.isNullOrEmpty()){}
-
-            if(musicService?.songPosition != -1){
-                musicService?.playSong()
-                Handler(mainLooper).postDelayed({
-                    // 1. Set the selection programmatically (e.g., default to the first item)
-                    runOnUiThread {
-                        listview.setItemChecked(select, true)
-
-
-                        // 2. Optional: Scroll the list smoothly to the selected item if it is off-screen
-                        listview.smoothScrollToPosition(select)
-                    }
-                },1200L)
-            }
-
-        }.start()
+        pplay.setOnClickListener {
+            showDialog(1)
+        }
 
     }
-
-
     fun saveDataForRecreate(b:Bundle){
         if(musicService?.songs.isNullOrEmpty().not()){
             if(musicService?.songPosition != -1) {
@@ -267,7 +252,6 @@ class MusicActivity : Activity() {
         }
     }
 
-
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String?>,
@@ -276,7 +260,11 @@ class MusicActivity : Activity() {
         if(requestCode==10){
             if(grantResults.isNotEmpty()) {
                 if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                    showSong()
+                    if (playIntent == null) {
+                        playIntent = Intent(this, MuService::class.java)
+                        bindService(playIntent!!, musicConnection, BIND_AUTO_CREATE)
+                        startService(playIntent)
+                    };uiHandler.post(uiTick)
                 }
                 if (grantResults[2] == PackageManager.PERMISSION_GRANTED) {
 
@@ -285,34 +273,41 @@ class MusicActivity : Activity() {
         }
     }
 
-
     override fun onCreateDialog(id: Int): Dialog? {
         if(id==1){
             return MSP()
+        }else if(id==2){
+            return SearchUI()
         }
         return super.onCreateDialog(id)
     }
 
-
-
-
-
     private fun showSong() {
+        
         fun ContentValues.name(): String = getAsString(MediaStore.Audio.Media.TITLE).orEmpty()
         Thread {
-            items.clear()
-            getSongList()
-            items.sortWith { a, b -> a.name().compareTo(b.name()) }
-            musicService?.setList(items)
-            val names = items.map { it.name() }
+            val loaded = getSongList()
+            loaded.sortWith { a, b -> a.name().compareTo(b.name()) }
+            val names = loaded.map { it.name() }
             runOnUiThread {
+                // Jika Service sudah sempat mengisi items saat rotate, abaikan hasil query ini
+                if (musicService?.songs?.isNotEmpty() == true && items.isNotEmpty()) return@runOnUiThread
+
+                items.clear()
+                items.addAll(loaded)
+                musicService?.setList(items.toMutableList())
+
                 array.clear()
+                Log.d("DUP", "showSong loaded = ${loaded.size}, array = ${array.count}")
                 array.addAll(names)
+                val pos = musicService?.songPosition ?: -1
+                if (pos in names.indices) {
+                    listview.setItemChecked(pos, true)
+                    listview.post { listview.setSelection(pos) }
+                }
             }
         }.start()
     }
-
-
 
     private fun getPlayBackState(): PlaybackState? {
         val mediaPlayer = musicService?.mediaPlayer
@@ -337,23 +332,26 @@ class MusicActivity : Activity() {
         super.onSaveInstanceState(outState)
     }
 
-
-    private fun getSongList() {
+    private fun getSongList(): MutableList<ContentValues> {
+        
+        val result = mutableListOf<ContentValues>()
         val musicResolver = contentResolver
         val musicUri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val selection = "${MediaStore.Audio.Media.DATA} LIKE ? AND ${MediaStore.Audio.Media.DURATION} >= ?"
         val selectionArgs = arrayOf("%/Music/%", "15000")
         val musicCursor = musicResolver.query(musicUri, null, selection, selectionArgs, null)
-        if ((musicCursor != null) && musicCursor.moveToFirst()) {
+        if (musicCursor != null && musicCursor.moveToFirst()) {
             do {
                 val item = ContentValues()
                 DatabaseUtils.cursorRowToContentValues(musicCursor, item)
-                items.add(item)
+                result.add(item)
             } while (musicCursor.moveToNext())
             musicCursor.close()
         } else {
             Log.d("MyTag", "The song list is empty")
         }
+        Log.d("DUP", "getSongList size = ${result.size}")
+        return result
     }
 
     override fun onDestroy() {
@@ -363,6 +361,62 @@ class MusicActivity : Activity() {
         }
         musicService = null
         super.onDestroy()
+    }
+
+    inner class SearchUI(): Dialog(this, android.R.style.Theme_DeviceDefault_Panel){
+        private val searchBar = this@MusicActivity.layoutInflater.inflate(R.layout.search_box, null)
+        init {
+            val q = searchBar.findViewById<EditText>(R.id.query)
+            val eraser = searchBar.findViewById<View>(R.id.erase)
+            eraser?.setOnClickListener {
+                q.text.clear()
+            }
+            q?.addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(p0: Editable?) {
+                    array.filter.filter(p0?.toString())
+                }
+
+                override fun beforeTextChanged(p0: CharSequence?, p1: Int, p2: Int, p3: Int) {
+
+                }
+
+                override fun onTextChanged(p0: CharSequence?, p1: Int, p2: Int, p3: Int) {
+                    if(p0?.isEmpty() == true){
+                        eraser?.setAlpha(0F)
+                        array.filter.filter(null)
+                    }else{
+                        eraser?.setAlpha(1F)
+                    }
+                }
+            })
+            searchBar.findViewById<View>(R.id.close)?.setOnClickListener {
+                dismiss()
+            }
+            window!!.setGravity(Gravity.TOP or Gravity.END)
+            window!!.setDimAmount(0F)
+            window!!.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
+            window!!.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        }
+        override fun show() {
+            super.show()
+            cekParentSB()
+            setContentView(searchBar)
+        }
+        private fun cekParentSB(){
+            if(searchBar.parent != null){
+                (searchBar.parent as? ViewManager)?.removeView(searchBar)
+            }
+        }
+        override fun onStart() {
+            super.onStart()
+            searchBar.findViewById<EditText>(R.id.query)?.requestFocus()
+        }
+
+        override fun dismiss() {
+            cekParentSB()
+            searchBar.findViewById<EditText>(R.id.query)?.text?.clear()
+            super.dismiss()
+        }
     }
     inner class MSP(): Paper(this) {
 
@@ -420,10 +474,12 @@ class MusicActivity : Activity() {
         val mepopupParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG,
-            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
-        )
+        ).also {
+            it.windowAnimations = android.R.style.Animation_Dialog
+        }
         //info popup
         private val infoT = layoutInflater.inflate(R.layout.info_mtdt,null) as SweetieGround
 
@@ -478,8 +534,6 @@ class MusicActivity : Activity() {
         }
 
         private var onUpdateGUI: Thread? = null
-
-
 
         fun unpackGUI(){
             onUpdateGUI?.interrupt()
@@ -652,10 +706,6 @@ class MusicActivity : Activity() {
             initGUI()
             actionBar?.setDisplayHomeAsUpEnabled(true)
             actionBar?.elevation=0F
-
-
-
-
             infoT.findViewById<View>(R.id.more)?.setOnClickListener {
                 window!!.windowManager.removeViewImmediate(infoT)
                 findViewById<ViewAnimator>(R.id.root)?.displayedChild = 1
@@ -712,15 +762,6 @@ class MusicActivity : Activity() {
             }
 
         }
-
-
-
-        override fun onAttachedToWindow() {
-
-            super.onAttachedToWindow()
-
-        }
-
 
         //for change pitch
         fun cP(r:Float){

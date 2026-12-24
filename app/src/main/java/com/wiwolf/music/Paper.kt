@@ -5,9 +5,12 @@ import android.app.ActionBar
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import android.view.ActionMode
 import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
+import android.view.KeyboardShortcutInfo
 import android.view.Menu
 import android.view.MenuItem
 import android.view.Window
@@ -21,7 +24,7 @@ import android.view.WindowManager
  * * Can Show and add listener for Back Button
  * * Can customize the toolbar using [getActionBar]
  */
-open class Paper @JvmOverloads constructor(context: Context, showActionBar : Boolean = true, style:Int=context.getThemeId() ): Dialog(context, style), AutoCloseable {
+open class Paper @JvmOverloads constructor(context: Context, showActionBar : Boolean = true): Dialog(context, context.getThemeId()), java.lang.AutoCloseable {
 
     var useBlur = false
 
@@ -48,7 +51,7 @@ open class Paper @JvmOverloads constructor(context: Context, showActionBar : Boo
     }
 
     @JvmField
-    var windowAnimation = R.style.Animation_InputMethod
+    var windowAnimation = android.R.style.Animation_InputMethod
 
 
     var currentActionMode : ActionMode? = null
@@ -62,10 +65,58 @@ open class Paper @JvmOverloads constructor(context: Context, showActionBar : Boo
         return context.getString(resId)
     }
 
+    override fun onProvideKeyboardShortcuts(
+        data: MutableList<KeyboardShortcutGroup?>?,
+        menu: Menu?,
+        deviceId: Int
+    ) {
+        if (menu == null) {
+            return
+        }
+        val contextTitle = window?.attributes?.title?.ifEmpty{"Unknown Popup"}
+        val maingroup = KeyboardShortcutGroup("${contextTitle} - " + context.applicationInfo.loadLabel(context.packageManager))
+        val menuSize = menu.size()
+        for (i in 0 until menuSize) {
+            val item = menu.getItem(i)
+            val title: CharSequence? = item.title
+            val alphaShortcut: Char = item.alphabeticShortcut
+            val alphaModifiers: Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                item.alphabeticModifiers
+            } else {
+                0
+            }
+            if (title != null && alphaShortcut != Char.MIN_VALUE) {
+
+                maingroup.addItem(KeyboardShortcutInfo(title, alphaShortcut, alphaModifiers))
+            }
+        }
+        maingroup.items.addAll(
+            listOf(
+                KeyboardShortcutInfo("Open Menu", KeyEvent.KEYCODE_M, KeyEvent.META_CTRL_ON or KeyEvent.META_ALT_ON),
+                KeyboardShortcutInfo("Close current sub-window", KeyEvent.KEYCODE_W, KeyEvent.META_CTRL_ON)
+            )
+        )
+        data?.add(maingroup)
+    }
+
     override fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean {
-        if(event.isCtrlPressed == true){
+
+        if(event?.isCtrlPressed == true){
+
             if (keyCode == KeyEvent.KEYCODE_W) {
                 dismiss()
+                return true
+            }
+            if(keyCode == 68){
+                currentActionMode?.finish()
+                return true
+            }
+            if (keyCode == KeyEvent.KEYCODE_M) {
+                if(event?.isAltPressed == true){
+                    closeOptionsMenu()
+                    invalidateOptionsMenu()
+                    openOptionsMenu()
+                }
                 return true
             }
         }
@@ -90,7 +141,6 @@ open class Paper @JvmOverloads constructor(context: Context, showActionBar : Boo
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
-
         return super.onCreateOptionsMenu(menu)
     }
 
@@ -105,7 +155,7 @@ open class Paper @JvmOverloads constructor(context: Context, showActionBar : Boo
     override fun onMenuItemSelected(featureId: Int, item: MenuItem): Boolean {
         when(featureId){
             Window.FEATURE_OPTIONS_PANEL ->{
-                if (item.itemId == R.id.home){
+                if (item.itemId == android.R.id.home){
                     onNavigateUp()
                     return true;
                 }
@@ -113,8 +163,27 @@ open class Paper @JvmOverloads constructor(context: Context, showActionBar : Boo
                     return true;
                 }
             }
+
+            Window.FEATURE_CONTEXT_MENU -> {
+                if (onContextItemSelected(item)) {
+                    return true;
+                }
+            }
         }
         return super.onMenuItemSelected(featureId, item)
+    }
+
+    override fun onPanelClosed(featureId: Int, menu: Menu) {
+        when(featureId){
+            Window.FEATURE_OPTIONS_PANEL ->{
+                onOptionsMenuClosed(menu)
+            }
+
+            Window.FEATURE_CONTEXT_MENU ->{
+                onContextMenuClosed(menu)
+            }
+        }
+        super.onPanelClosed(featureId, menu)
     }
 
 
@@ -154,7 +223,7 @@ open class Paper @JvmOverloads constructor(context: Context, showActionBar : Boo
 
 
     /**
-     *  make [android.widget.Toolbar] or [ActionBar] gone in [Paper]
+     *  make [Toolbar] or [ActionBar] gone in [Paper]
      *
      *  Importance : must call before calling [show] or [onCreate]
      */

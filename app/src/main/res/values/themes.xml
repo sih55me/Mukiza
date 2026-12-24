@@ -1,21 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Mz" parent="android:Theme.DeviceDefault.Light">
+    <style name="Theme.Mz" parent="android:Theme.Material.Light">
+        <!--template color from #3b75cc-->
         <item name="android:homeAsUpIndicator">@drawable/back</item>
         <item name="android:actionModeCloseDrawable">@drawable/back</item>
-        <item name="android:actionOverflowButtonStyle">@style/Widget.Mz.Opt</item>
-        <item name="android:toolbarStyle">@android:style/Widget.Material.Toolbar</item>
+        <item name="android:toolbarStyle">@style/Widget.Notds.Toolbar</item>
         <item name="android:actionBarTabStyle">@android:style/Widget.Holo.ActionBar.TabView</item>
+        <item name="android:actionModeStyle">@style/Widget.Notds.ActionMode</item>
         <item name="android:tabWidgetStyle">@android:style/Widget.Holo.TabWidget</item>
-        <item name="android:actionBarStyle">@android:style/Widget.Material.ActionBar.Solid</item>
-        <item name="android:statusBarColor">?android:colorPrimary</item>
+        <item name="android:actionBarStyle">@android:style/Widget.Material.ActionBar</item>
+        <item name="android:statusBarColor">?android:colorBackground</item>
         <item name="android:navigationBarColor">?android:colorBackground</item>
+        <item name="android:colorPrimary">#8F6221</item>
+        <item name="android:colorAccent">#8F6221</item>
+        <item name="android:textColorPrimary">#2A2118</item>
+        <item name="android:textColorSecondary">#6E6256</item>
+        <item name="android:actionModeCloseButtonStyle">@style/Widget.Notds.ActionButton.CloseMode</item>
+        <item name="android:actionOverflowButtonStyle">@style/Widget.Notds.ActionButton.Overflow</item>
+        <item name="android:colorBackground">#EBE4D7</item>
     </style>
 
-    <style name="Theme.Mz.PlayOn" parent="android:Theme.DeviceDefault">
+    <style name="Theme.Mz.PlayOn" parent="android:Theme.DeviceDefault.Wallpaper">
         <item name="android:homeAsUpIndicator">@drawable/back</item>
         <item name="android:actionModeCloseDrawable">@drawable/back</item>
-        <item name="android:actionOverflowButtonStyle">@style/Widget.Mz.Opt</item>
         <item name="android:toolbarStyle">@android:style/Widget.Material.Toolbar</item>
         <item name="android:actionBarTabStyle">@android:style/Widget.Holo.ActionBar.TabView</item>
         <item name="android:tabWidgetStyle">@android:style/Widget.Material.TabWidget</item>
@@ -25,9 +32,7 @@
     </style>
 
 
-    <style name="Widget.Mz.Opt" parent="android:Widget.Material.ActionButton.Overflow">
-        <item name="android:src">@drawable/more</item>
-    </style>
+
 
 
     <style name="Animation.AppCo" parent="android:Animation.Activity">

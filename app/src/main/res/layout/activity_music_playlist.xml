@@ -25,14 +25,27 @@
                 android:id="@+id/list"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:fadingEdge="vertical"
+                android:requiresFadingEdge="vertical"
+                android:fastScrollEnabled="true"
+                android:clipToPadding="false"
                 android:layout_weight="1" />
 
+            <ImageButton
+                android:id="@+id/miniPlayerContainer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:backgroundTint="?android:colorAccent"
+                android:elevation="5dp"
+                android:visibility="gone"
+                android:padding="20dp"
+                android:src="@drawable/music"
+                android:tint="?android:textColorPrimaryInverse"
+                android:layout_margin="15dp"
+                android:minHeight="45dp" />
 
         </FrameLayout>
-
-
-
-
 
     </LinearLayout>
 

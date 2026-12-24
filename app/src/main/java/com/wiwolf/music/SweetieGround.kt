@@ -76,6 +76,8 @@ open class SweetieGround @JvmOverloads constructor(context: Context, attr: Attri
 
     }
     open var defaultOnBack = fun(){
-        (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager)?.removeView(this)
+        if(this.parent != null){
+            (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager)?.removeView(this)
+        }
     }
 }
